@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import {
+  avaliarCorrespondenciaFaixa,
+  faixaCorresponde,
+  normalizarTextoArtista,
+  normalizarTextoFaixa,
+} from "@/lib/correspondencia-texto";
+
+describe("correspondência global de título e artista", () => {
+  it("normaliza acentos, versões ao vivo e pontuação", () => {
+    expect(normalizarTextoFaixa("Amar Não É Pecado (Ao Vivo)")).toBe("amar nao e pecado");
+    expect(normalizarTextoFaixa("Bohemian Rhapsody - Remastered 2011")).toBe("bohemian rhapsody");
+    expect(normalizarTextoArtista("Chitãozinho & Xororó")).toBe("chitaozinho xororo");
+  });
+
+  it("aceita correspondências legítimas e bloqueia artistas ou títulos diferentes", () => {
+    expect(faixaCorresponde("Evidências", "Chitãozinho & Xororó", "Evidências (Ao Vivo)", "Chitãozinho e Xororó")).toBe(true);
+    expect(faixaCorresponde("Bohemian Rhapsody", "Queen", "Bohemian Rhapsody - Remastered 2011", "Queen")).toBe(true);
+
+    // Bloqueia homônimos e contaminação cruzada
+    expect(faixaCorresponde("esquema", "João Não", "Esquema Dobrado", "João Gabriel")).toBe(false);
+    expect(faixaCorresponde("Bohemian Rhapsody", "Queen", "Bohemian Rhapsody", "Queen Latifah")).toBe(false);
+    expect(faixaCorresponde("Amar Não É Pecado", "Luan Santana", "Acredito ou Não", "MC Exemplo")).toBe(false);
+  });
+
+  it("informa motivo quando artista está ausente ou diverge", () => {
+    const semArtista = avaliarCorrespondenciaFaixa("Evidências", "Chitãozinho & Xororó", "Evidências", "");
+    expect(semArtista.corresponde).toBe(false);
+    expect(semArtista.motivo).toBe("artista_ausente");
+  });
+});

@@ -1,0 +1,393 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as obterSaude } from "@/app/api/saude/route";
+import { POST as buscarLetras } from "@/app/api/letras/buscar/route";
+import { POST as buscarMidia } from "@/app/api/midia/buscar/route";
+import { GET as obterMusica, POST as buscarMusica } from "@/app/api/musica/buscar/route";
+import { limparCacheMemoria } from "@/lib/cache";
+import { limparCacheAmbiente } from "@/lib/ambiente";
+
+const respostaJson = (dados: unknown, status = 200) =>
+  new Response(JSON.stringify(dados), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+
+function criarRequisicaoJson(url: string, corpo: unknown, ip = "198.51.100.10") {
+  return new Request(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-forwarded-for": ip },
+    body: JSON.stringify(corpo),
+  });
+}
+
+describe("Testes de integração das rotas /api/*", () => {
+  const fetchOriginal = globalThis.fetch;
+  const envOriginal = { ...process.env };
+
+  beforeEach(() => {
+    process.env = { ...envOriginal };
+    delete process.env.GENIUS_ACCESS_TOKEN;
+    delete process.env.KLIPY_API_KEY;
+    delete process.env.GIPHY_API_KEY;
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    delete process.env.MEDIA_PROVIDERS_ORDER;
+    delete process.env.MEME_PROVIDERS_ORDER;
+    limparCacheAmbiente();
+    limparCacheMemoria();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = fetchOriginal;
+    process.env = envOriginal;
+    limparCacheAmbiente();
+    vi.restoreAllMocks();
+  });
+
+  it("GET /api/saude retorna provedores ativos sem expor segredos", async () => {
+    process.env.GENIUS_ACCESS_TOKEN = "token-secreto-nao-expor";
+    limparCacheAmbiente();
+
+    const resposta = await obterSaude();
+    expect(resposta.status).toBe(200);
+    const json = await resposta.json();
+    expect(json.sucesso).toBe(true);
+    expect(json.status).toBe("ok");
+    expect(json.provedores.letras.lrclib.ativo).toBe(true);
+    expect(json.provedores.letras.genius.ativo).toBe(true);
+    expect(json.provedores.midia.cartaoRetro.ativo).toBe(true);
+    expect(JSON.stringify(json)).not.toContain("token-secreto-nao-expor");
+  });
+
+  it("POST /api/letras/buscar executa fluxo completo LRCLIB + MusicBrainz + iTunes + Openverse", async () => {
+    globalThis.fetch = vi.fn(async (entrada: string | URL | Request) => {
+      const url = typeof entrada === "string" ? entrada : entrada.toString();
+
+      if (url.includes("lrclib.net/api/search")) {
+        return respostaJson([
+          {
+            id: 42,
+            trackName: "Evidências",
+            artistName: "Chitãozinho & Xororó",
+            albumName: "Cowboy do Asfalto",
+            duration: 279,
+            plainLyrics: "E nessa loucura de dizer que não te quero\nVou negando as aparências",
+            syncedLyrics: "[00:12.00] E nessa loucura de dizer que não te quero",
+          },
+        ]);
+      }
+      if (url.includes("musicbrainz.org/ws/2/recording")) {
+        return respostaJson({
+          recordings: [
+            {
+              id: "mbid-evidencias",
+              title: "Evidências",
+              score: 99,
+              "first-release-date": "1990-08-01",
+              "artist-credit": [{ name: "Chitãozinho & Xororó" }],
+              releases: [{ id: "rel-1", title: "Cowboy do Asfalto", date: "1990-08-01" }],
+            },
+          ],
+        });
+      }
+      if (url.includes("coverartarchive.org")) {
+        return respostaJson({ images: [{ front: true, image: "https://coverartarchive.org/capa.jpg" }] });
+      }
+      if (url.includes("itunes.apple.com/search")) {
+        return respostaJson({
+          results: [
+            {
+              trackName: "Evidências",
+              artistName: "Chitãozinho & Xororó",
+              collectionName: "Cowboy do Asfalto",
+              releaseDate: "1990-08-01T00:00:00Z",
+              artworkUrl100: "https://is1-ssl.mzstatic.com/100x100bb.jpg",
+              trackViewUrl: "https://music.apple.com/br/album/evidencias/123",
+              previewUrl: "https://audio-ssl.itunes.apple.com/previa.m4a",
+            },
+          ],
+        });
+      }
+      if (url.includes("api.deezer.com/search")) {
+        return respostaJson({ data: [] });
+      }
+      if (url.includes("api.openverse.org/v1/images")) {
+        return respostaJson({
+          results: [
+            {
+              id: "ov-1",
+              title: "Chitãozinho & Xororó palco 1990",
+              url: "https://upload.wikimedia.org/palco.jpg",
+              thumbnail: "https://upload.wikimedia.org/palco-thumb.jpg",
+              creator: "Fotógrafo CC",
+              license: "by-sa",
+              license_version: "4.0",
+              foreign_landing_url: "https://commons.wikimedia.org/wiki/File:Palco.jpg",
+            },
+          ],
+        });
+      }
+
+      return respostaJson({}, 404);
+    }) as typeof fetch;
+
+    const resposta = await buscarLetras(
+      criarRequisicaoJson("http://localhost:3000/api/letras/buscar", {
+        consulta: "E nessa loucura de dizer que não te quero",
+      })
+    );
+
+    expect(resposta.status).toBe(200);
+    const json = await resposta.json();
+    expect(json.sucesso).toBe(true);
+    expect(json.encontrada).toBe(true);
+    expect(json.musica.titulo).toBe("Evidências");
+    expect(json.musica.artista).toBe("Chitãozinho & Xororó");
+    expect(json.musica.anoLancamento).toBe(1990);
+    expect(json.musica.decada).toBe("1990s");
+    expect(json.musica.urlPrevia).toBe("https://audio-ssl.itunes.apple.com/previa.m4a");
+    expect(json.midia.fonte).toBe("openverse");
+  });
+
+  it("POST /api/letras/buscar bloqueia contaminação cruzada entre artistas diferentes", async () => {
+    process.env.GENIUS_ACCESS_TOKEN = "token-teste";
+    limparCacheAmbiente();
+
+    globalThis.fetch = vi.fn(async (entrada: string | URL | Request) => {
+      const url = typeof entrada === "string" ? entrada : entrada.toString();
+
+      if (url.includes("api.genius.com/search")) {
+        return respostaJson({
+          response: {
+            hits: [
+              {
+                type: "song",
+                result: {
+                  id: 1001,
+                  title: "Amar Não É Pecado",
+                  primary_artist: { name: "Luan Santana" },
+                  release_date_for_display: "2011",
+                  song_art_image_url: "https://images.genius.com/luan.jpg",
+                  url: "https://genius.com/Luan-santana-amar-nao-e-pecado-lyrics",
+                },
+              },
+            ],
+          },
+        });
+      }
+      if (url.includes("lrclib.net/api/search")) {
+        return respostaJson([
+          {
+            id: 777,
+            trackName: "esquema",
+            artistName: "João Não",
+            albumName: "Uma Nova História - EP",
+            plainLyrics: "esquema errado",
+          },
+        ]);
+      }
+      if (url.includes("musicbrainz.org/ws/2/recording")) {
+        return respostaJson({ recordings: [] });
+      }
+      if (url.includes("itunes.apple.com/search")) {
+        return respostaJson({
+          results: [
+            {
+              trackName: "esquema",
+              artistName: "João Não",
+              collectionName: "Uma Nova História",
+              trackViewUrl: "https://music.apple.com/us/album/esquema/1",
+              previewUrl: "https://audio.example/errado.m4a",
+            },
+            {
+              trackName: "Amar Não É Pecado",
+              artistName: "Luan Santana",
+              collectionName: "Ao Vivo no Rio",
+              releaseDate: "2011-04-01T00:00:00Z",
+              trackViewUrl: "https://music.apple.com/br/album/amar-nao-e-pecado/999",
+              previewUrl: "https://audio.example/luan-correto.m4a",
+            },
+          ],
+        });
+      }
+      if (url.includes("api.deezer.com/search")) {
+        return respostaJson({ data: [] });
+      }
+      return respostaJson({ results: [] });
+    }) as typeof fetch;
+
+    const resposta = await buscarLetras(
+      criarRequisicaoJson("http://localhost:3000/api/letras/buscar", {
+        consulta: "amar não é pecado e se eu tiver errado",
+        incluirMidia: false,
+      })
+    );
+
+    const json = await resposta.json();
+    expect(resposta.status).toBe(200);
+    expect(json.encontrada).toBe(true);
+    expect(json.musica.titulo).toBe("Amar Não É Pecado");
+    expect(json.musica.artista).toBe("Luan Santana");
+    expect(json.musica.urlPrevia).toBe("https://audio.example/luan-correto.m4a");
+    expect(json.musica.urlOuvir).toContain("amar-nao-e-pecado");
+    expect(json.musica.urlSpotify).toContain("Luan%20Santana");
+  });
+
+  it("POST /api/letras/buscar retorna encontrada=false para verso longo inexistente", async () => {
+    globalThis.fetch = vi.fn(async (entrada: string | URL | Request) => {
+      const url = typeof entrada === "string" ? entrada : entrada.toString();
+      if (url.includes("lrclib.net/api/search")) return respostaJson([]);
+      return respostaJson({ recordings: [], results: [], data: [] });
+    }) as typeof fetch;
+
+    const resposta = await buscarLetras(
+      criarRequisicaoJson("http://localhost:3000/api/letras/buscar", {
+        consulta: "verso inventado totalmente inexistente que nunca esteve em nenhuma musica real",
+        incluirMidia: false,
+      })
+    );
+
+    const json = await resposta.json();
+    expect(resposta.status).toBe(200);
+    expect(json.sucesso).toBe(true);
+    expect(json.encontrada).toBe(false);
+    expect(json.musica).toBeNull();
+  });
+
+  it("POST /api/letras/buscar aplica rate limiting 429 após exceder o limite", async () => {
+    globalThis.fetch = vi.fn(async () => respostaJson([])) as typeof fetch;
+
+    let ultimoStatus = 400;
+    for (let i = 0; i < 21; i++) {
+      const res = await buscarLetras(
+        criarRequisicaoJson(
+          "http://localhost:3000/api/letras/buscar",
+          { consulta: "ab", incluirMidia: false },
+          "203.0.113.77"
+        )
+      );
+      ultimoStatus = res.status;
+    }
+
+    expect(ultimoStatus).toBe(429);
+  });
+
+  it("POST /api/midia/buscar combina KLIPY + GIPHY em paralelo e avança provedor quando idsExcluidos esgota pool", async () => {
+    process.env.KLIPY_API_KEY = "klipy-teste";
+    process.env.GIPHY_API_KEY = "giphy-teste";
+    limparCacheAmbiente();
+
+    globalThis.fetch = vi.fn(async (entrada: string | URL | Request) => {
+      const url = typeof entrada === "string" ? entrada : entrada.toString();
+      if (url.includes("api.klipy.com") && url.includes("/gifs/search")) {
+        return respostaJson({
+          data: {
+            data: [
+              {
+                id: "k1",
+                title: "Queen rock show",
+                file: { hd: { gif: { url: "https://media.klipy.com/k1.gif" } } },
+              },
+            ],
+          },
+        });
+      }
+      if (url.includes("api.klipy.com") && url.includes("/static-memes/search")) {
+        return respostaJson({ data: { data: [] } });
+      }
+      if (url.includes("api.giphy.com/v1/gifs/search")) {
+        return respostaJson({
+          data: [
+            {
+              id: "g1",
+              title: "Queen live reaction",
+              url: "https://giphy.com/gifs/g1",
+              images: {
+                downsized: { url: "https://media.giphy.com/media/g1/giphy.gif" },
+                fixed_width_small: { url: "https://media.giphy.com/media/g1/200w.gif" },
+              },
+            },
+          ],
+        });
+      }
+      if (url.includes("api.openverse.org/v1/images")) {
+        return respostaJson({
+          results: [
+            {
+              id: "ov-fallback",
+              title: "Queen band concert 1975",
+              url: "https://upload.wikimedia.org/queen.jpg",
+              creator: "Arquivo",
+              license: "cc0",
+              license_version: "1.0",
+              foreign_landing_url: "https://commons.wikimedia.org/wiki/File:Queen.jpg",
+            },
+          ],
+        });
+      }
+      return respostaJson({ results: [] });
+    }) as typeof fetch;
+
+    const r1 = await buscarMidia(
+      criarRequisicaoJson("http://localhost:3000/api/midia/buscar", {
+        artista: "Queen",
+        titulo: "Bohemian Rhapsody",
+        anoLancamento: 1975,
+        idsExcluidos: ["klipy:k1", "giphy:g1"],
+      })
+    );
+
+    const j1 = await r1.json();
+    expect(r1.status).toBe(200);
+    expect(j1.sucesso).toBe(true);
+    // Como klipy:k1 e giphy:g1 foram excluídos, deve avançar para openverse
+    expect(j1.midia.fonte).toBe("openverse");
+  });
+
+  it("GET e POST /api/musica/buscar toleram falha parcial da Deezer", async () => {
+    globalThis.fetch = vi.fn(async (entrada: string | URL | Request) => {
+      const url = typeof entrada === "string" ? entrada : entrada.toString();
+      if (url.includes("musicbrainz.org/ws/2/recording")) {
+        return respostaJson({
+          recordings: [
+            {
+              id: "mbid-bohemian",
+              title: "Bohemian Rhapsody",
+              score: 100,
+              "first-release-date": "1975-10-31",
+              "artist-credit": [{ name: "Queen" }],
+            },
+          ],
+        });
+      }
+      if (url.includes("api.deezer.com/search")) {
+        return respostaJson({ error: "unavailable" }, 503);
+      }
+      if (url.includes("itunes.apple.com/search")) {
+        return respostaJson({ results: [] });
+      }
+      return respostaJson({}, 404);
+    }) as typeof fetch;
+
+    const rGet = await obterMusica(
+      new Request("http://localhost:3000/api/musica/buscar?titulo=Bohemian%20Rhapsody&artista=Queen", {
+        headers: { "x-forwarded-for": "198.51.100.22" },
+      })
+    );
+    const jGet = await rGet.json();
+    expect(rGet.status).toBe(200);
+    expect(jGet.encontrada).toBe(true);
+    expect(jGet.musica.titulo).toBe("Bohemian Rhapsody");
+
+    const rPost = await buscarMusica(
+      criarRequisicaoJson(
+        "http://localhost:3000/api/musica/buscar",
+        { titulo: "Bohemian Rhapsody", artista: "Queen" },
+        "198.51.100.23"
+      )
+    );
+    const jPost = await rPost.json();
+    expect(rPost.status).toBe(200);
+    expect(jPost.encontrada).toBe(true);
+  });
+});

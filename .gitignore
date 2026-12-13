@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js & TypeScript build artifacts
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Env files (NEVER commit secrets or API keys)
+.env
+.env.local
+.env.*.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Testing & logs
+coverage/
+*.log

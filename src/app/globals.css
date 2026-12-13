@@ -1,0 +1,532 @@
+@import "tailwindcss";
+
+:root {
+  --mm-forest-bg: #2d5a36;
+  --mm-forest-dark: #153322;
+  --mm-forest-bar: #1f442c;
+  --mm-forest-mid: #2f5e3b;
+  --mm-parchment: #f5f2dc;
+  --mm-parchment-deep: #efead1;
+  --mm-frame-tan: #c7be97;
+  --mm-border: #16261b;
+  --mm-lime: #a3d929;
+  --mm-lime-hover: #b4e63d;
+  --mm-spotify: #49c65b;
+  --mm-apple: #2d8ca8;
+  --mm-mic: #d9483b;
+  --mm-gold: #f4e285;
+  --mm-gold-badge: #f4df74;
+  --mm-text: #16261b;
+  --mm-muted: #4b5748;
+  --mm-font-display: "Chakra Petch", system-ui, sans-serif;
+  --mm-font-hud: "Silkscreen", monospace;
+  --mm-font-arcade: "Press Start 2P", monospace;
+  --mm-font-body: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+html,
+body {
+  cursor: url("/cursors/forest-arrow.png") 2 2, auto;
+}
+
+body {
+  background-color: var(--mm-forest-bg);
+  color: var(--mm-text);
+  font-family: var(--mm-font-body);
+}
+
+a,
+button:not(:disabled),
+[role="button"],
+label[for],
+summary,
+input[type="range"],
+.forest-btn:not(:disabled),
+.cursor-pointer {
+  cursor: url("/cursors/forest-pointer.png") 10 2, pointer !important;
+}
+
+button:disabled,
+.forest-btn:disabled {
+  cursor: not-allowed !important;
+}
+
+input[type="text"],
+input[type="search"],
+textarea {
+  cursor: url("/cursors/forest-text.png") 15 15, text !important;
+}
+
+.font-display {
+  font-family: var(--mm-font-display);
+}
+
+.font-hud {
+  font-family: var(--mm-font-hud);
+}
+
+.font-arcade {
+  font-family: var(--mm-font-arcade);
+}
+
+.font-mono-ui {
+  font-family: var(--mm-font-body);
+}
+
+/* Moldura externa bege/madeira com cantoneiras estilo RPG 16-bit */
+.forest-window-outer {
+  position: relative;
+  background-color: var(--mm-frame-tan);
+  border: 2px solid var(--mm-border);
+  border-radius: 4px;
+  padding: 5px;
+  box-shadow: 0 10px 24px rgba(10, 22, 14, 0.42), 4px 4px 0 var(--mm-border);
+}
+
+.forest-window-inner {
+  background-color: var(--mm-parchment);
+  color: var(--mm-text);
+  border: 2px solid var(--mm-border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.forest-titlebar {
+  background-color: var(--mm-forest-dark);
+  color: #ffffff;
+  border-bottom: 2px solid var(--mm-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.forest-hud-bar {
+  background-color: var(--mm-forest-bar);
+  color: #ffffff;
+  border: 2px solid var(--mm-border);
+  border-radius: 2px;
+}
+
+.forest-inset-box {
+  background-color: var(--mm-parchment-deep);
+  border: 2px solid #968f6d;
+  border-radius: 4px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55);
+}
+
+.forest-footer-pill {
+  background-color: rgba(16, 40, 25, 0.42);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  color: #f3f9ec;
+  border: 1.5px solid rgba(22, 38, 27, 0.48);
+  border-radius: 6px;
+  box-shadow: 0 2px 10px rgba(10, 24, 15, 0.22);
+  text-shadow: 0 1px 2px rgba(10, 24, 15, 0.78);
+}
+
+/* Rebites decorativos nos 4 cantos das janelas principais */
+.forest-corner-pin {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background-color: #e4dcb8;
+  border: 2px solid var(--mm-border);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.forest-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  border: 2px solid var(--mm-border);
+  border-radius: 4px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.2),
+    2px 2px 0 var(--mm-border);
+  font-family: var(--mm-font-hud);
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 90ms ease, box-shadow 90ms ease, filter 120ms ease, opacity 120ms ease;
+}
+
+.forest-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  filter: brightness(1.04);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.2),
+    3px 3px 0 var(--mm-border);
+}
+
+.forest-btn:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow:
+    inset 0 2px 0 rgba(0, 0, 0, 0.18),
+    1px 1px 0 var(--mm-border);
+}
+
+.forest-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.forest-btn:focus-visible,
+.forest-focus:focus-visible {
+  outline: 3px solid #f4e285;
+  outline-offset: 2px;
+}
+
+.forest-btn-lime {
+  background-color: var(--mm-lime);
+  color: #16261b;
+}
+
+.forest-btn-forest {
+  background-color: #2f5c3a;
+  color: #f3f7e8;
+}
+
+.forest-btn-forest-dark {
+  background-color: #1c3f2a;
+  color: #ffffff;
+}
+
+.forest-btn-spotify {
+  background-color: var(--mm-spotify);
+  color: #0b1b11;
+}
+
+.forest-btn-apple {
+  background-color: var(--mm-apple);
+  color: #ffffff;
+}
+
+.forest-btn-mic {
+  background-color: var(--mm-mic);
+  color: #ffffff;
+}
+
+.forest-btn-cream {
+  background-color: #faf7e8;
+  color: #16261b;
+}
+
+@keyframes mm-pulse-ring {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(217, 72, 59, 0.55), 2px 2px 0 #16261b;
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(217, 72, 59, 0), 2px 2px 0 #16261b;
+  }
+}
+
+.animate-mic-pulse {
+  animation: mm-pulse-ring 1.4s ease-in-out infinite;
+}
+
+@keyframes mm-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-card-enter {
+  animation: mm-enter 220ms ease-out;
+}
+
+/* Camada animada do fundo da floresta 16-bit */
+@keyframes forest-canopy-breathe {
+  0%,
+  100% {
+    transform: scale(1.03) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.055) translate3d(-0.45%, -0.35%, 0);
+  }
+}
+
+.forest-bg-image {
+  transform-origin: center center;
+  will-change: transform;
+  animation: forest-canopy-breathe 26s ease-in-out infinite;
+}
+
+@keyframes forest-sunray-shimmer {
+  0%,
+  100% {
+    opacity: 0.14;
+    transform: rotate(-22deg) translateX(0);
+  }
+  50% {
+    opacity: 0.26;
+    transform: rotate(-20deg) translateX(18px);
+  }
+}
+
+.forest-sunray {
+  position: absolute;
+  top: -18%;
+  height: 92%;
+  background: linear-gradient(
+    180deg,
+    rgba(249, 236, 158, 0.34) 0%,
+    rgba(244, 226, 133, 0.12) 48%,
+    rgba(244, 226, 133, 0) 100%
+  );
+  filter: blur(8px);
+  transform-origin: top center;
+  will-change: transform, opacity;
+}
+
+.forest-sunray-1 {
+  left: 14%;
+  width: 110px;
+  animation: forest-sunray-shimmer 11s ease-in-out infinite;
+}
+
+.forest-sunray-2 {
+  left: 33%;
+  width: 150px;
+  animation: forest-sunray-shimmer 14s ease-in-out -4s infinite;
+}
+
+.forest-sunray-3 {
+  left: 56%;
+  width: 96px;
+  animation: forest-sunray-shimmer 12.5s ease-in-out -7s infinite;
+}
+
+@keyframes forest-firefly-float {
+  0%,
+  100% {
+    opacity: 0.18;
+    transform: translate3d(0, 0, 0) scale(0.9);
+  }
+  30% {
+    opacity: 0.92;
+    transform: translate3d(8px, -14px, 0) scale(1.15);
+  }
+  65% {
+    opacity: 0.55;
+    transform: translate3d(-6px, -24px, 0) scale(1);
+  }
+}
+
+.forest-firefly {
+  position: absolute;
+  border-radius: 1px;
+  will-change: transform, opacity;
+  animation: forest-firefly-float 7.5s ease-in-out infinite;
+}
+
+@keyframes forest-leaf-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+  }
+  12% {
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(22px, 46vh, 0) rotate(130deg);
+  }
+  85% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-14px, 108vh, 0) rotate(260deg);
+  }
+}
+
+.forest-leaf {
+  position: absolute;
+  top: 0;
+  will-change: transform, opacity;
+  animation: forest-leaf-fall 16s linear infinite;
+}
+
+@keyframes eq-bar-dance {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.forest-eq-bar {
+  transform-origin: bottom center;
+  animation: eq-bar-dance 0.9s ease-in-out infinite;
+}
+
+/* Slider 16-bit de volume da música ambiente */
+.forest-volume-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 10px;
+  border-radius: 2px;
+  border: 1.5px solid #16261b;
+  outline: none;
+}
+
+.forest-volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 16px;
+  background-color: #f4e285;
+  border: 2px solid #16261b;
+  border-radius: 2px;
+  box-shadow: 1px 1px 0 #16261b;
+}
+
+.forest-volume-slider::-moz-range-thumb {
+  width: 12px;
+  height: 16px;
+  background-color: #f4e285;
+  border: 2px solid #16261b;
+  border-radius: 2px;
+  box-shadow: 1px 1px 0 #16261b;
+}
+
+.forest-volume-slider:focus-visible {
+  outline: 2px solid #f4e285;
+  outline-offset: 2px;
+}
+
+/* Sprite & Artimanhas dos 7 gatos escondidos */
+.cat-sprite {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+@keyframes cat-peek-side {
+  0%,
+  28%,
+  100% {
+    transform: translateX(-11px) rotate(12deg);
+    opacity: 0.42;
+  }
+  48%,
+  72% {
+    transform: translateX(2px) rotate(8deg);
+    opacity: 0.85;
+  }
+}
+
+@keyframes cat-peek-right {
+  0%,
+  32%,
+  100% {
+    transform: translateX(13px) rotate(-22deg);
+    opacity: 0.45;
+  }
+  52%,
+  74% {
+    transform: translateX(-2px) rotate(-14deg);
+    opacity: 0.88;
+  }
+}
+
+@keyframes cat-peek-up {
+  0%,
+  36%,
+  100% {
+    transform: translateY(10px);
+    opacity: 0.48;
+  }
+  56%,
+  78% {
+    transform: translateY(-2px);
+    opacity: 0.9;
+  }
+}
+
+@keyframes cat-bush-rustle {
+  0%,
+  100% {
+    transform: rotate(-4deg) translateY(0);
+  }
+  50% {
+    transform: rotate(5deg) translateY(-2px);
+  }
+}
+
+@keyframes cat-sunbeam-shimmer {
+  0%,
+  100% {
+    opacity: 0.28;
+    filter: brightness(1.15) contrast(0.85) drop-shadow(0 0 6px rgba(244, 226, 133, 0.55));
+  }
+  50% {
+    opacity: 0.54;
+    filter: brightness(1.2) contrast(0.95) drop-shadow(0 0 10px rgba(244, 226, 133, 0.85));
+  }
+}
+
+@keyframes cat-sparkle-pop {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -26px) scale(1.25);
+  }
+}
+
+.cat-trick-canopy {
+  animation: cat-peek-side 8.5s ease-in-out infinite;
+}
+
+.cat-trick-trunk {
+  animation: cat-peek-right 9.5s ease-in-out -2s infinite;
+}
+
+.cat-trick-footer {
+  animation: cat-peek-up 7.5s ease-in-out -1.5s infinite;
+}
+
+.cat-trick-bush {
+  animation: cat-bush-rustle 4.8s ease-in-out infinite;
+}
+
+.cat-trick-sunbeam {
+  animation: cat-sunbeam-shimmer 5.5s ease-in-out infinite;
+}
+
+.cat-sparkle-pop {
+  animation: cat-sparkle-pop 850ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-mic-pulse,
+  .animate-card-enter,
+  .forest-bg-image,
+  .forest-sunray,
+  .forest-firefly,
+  .forest-leaf,
+  .forest-eq-bar,
+  .cat-trick-canopy,
+  .cat-trick-trunk,
+  .cat-trick-footer,
+  .cat-trick-bush,
+  .cat-trick-sunbeam,
+  .cat-sparkle-pop {
+    animation: none !important;
+  }
+  .forest-btn {
+    transition: none !important;
+  }
+}
