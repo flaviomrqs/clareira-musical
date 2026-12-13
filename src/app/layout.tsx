@@ -5,6 +5,11 @@ export const metadata: Metadata = {
   title: "CLAREIRA MUSICAL — Descubra a música e a reação visual da época",
   description:
     "Identifique músicas por trecho de letra ou voz na Clareira Musical e receba metadados verificados, links de streaming e uma reação visual contextualizada da época.",
+  icons: {
+    icon: [{ url: "/images/secret-cat.png", type: "image/png" }],
+    shortcut: [{ url: "/images/secret-cat.png", type: "image/png" }],
+    apple: [{ url: "/images/secret-cat.png", type: "image/png" }],
+  },
 };
 
 const GOOGLE_FONTS_HREF =
