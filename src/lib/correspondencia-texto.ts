@@ -200,3 +200,153 @@ export function faixaCorresponde(
     artistaCandidato
   ).corresponde;
 }
+
+const STOPWORDS_LETRA = new Set([
+  "a", "o", "as", "os", "e", "ou", "de", "do", "da", "dos", "das", "em", "no", "na", "nos", "nas",
+  "para", "pra", "pro", "pros", "pras", "por", "um", "uma", "uns", "umas", "que", "se", "ao", "aos",
+  "the", "an", "to", "of", "in", "on", "at", "for", "and", "or", "is", "it",
+  "el", "la", "los", "las", "un", "una", "en", "con", "del", "al", "y",
+]);
+
+function normalizarColoquialLetra(texto: string): string {
+  return normalizarTextoFaixa(texto)
+    .replace(/\bpara\b/g, "pra")
+    .replace(/\bestou\b/g, "to")
+    .replace(/\besta\b/g, "ta")
+    .replace(/\bvoce\b/g, "ce")
+    .replace(/\bgoing to\b/g, "gonna")
+    .replace(/\bwant to\b/g, "wanna")
+    .replace(/\bdo not\b/g, "dont")
+    .replace(/\bcannot\b/g, "cant")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Gera até 3 variantes globais de busca para trechos cantados/digitados:
+ * 1) consulta original limpa;
+ * 2) forma coloquial (ex.: "para" -> "pra", "estou" -> "to", "going to" -> "gonna");
+ * 3) núcleo sem preposições/artigos curtos sujeitos a erro ao cantar ou ditar no microfone.
+ */
+export function gerarVariantesConsultaLetra(consulta: string): string[] {
+  const limpa = consulta.replace(/[.,!?;:"'()[\]{}]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!limpa) return [];
+
+  const variantes: string[] = [limpa];
+  const vistas = new Set<string>([normalizarTextoFaixa(limpa)]);
+
+  const adicionar = (texto: string) => {
+    const t = texto.replace(/\s+/g, " ").trim();
+    const chave = normalizarTextoFaixa(t);
+    if (t.length >= 4 && chave && !vistas.has(chave)) {
+      vistas.add(chave);
+      variantes.push(t);
+    }
+  };
+
+  // Variante coloquial (trata divergências comuns de fala/microfone vs. letra escrita)
+  const coloquial = limpa
+    .replace(/\bpara\b/gi, "pra")
+    .replace(/\bestou\b/gi, "tô")
+    .replace(/\bgoing to\b/gi, "gonna")
+    .replace(/\bwant to\b/gi, "wanna");
+  adicionar(coloquial);
+
+  const formal = limpa.replace(/\bpra\b/gi, "para");
+  if (variantes.length < 2) adicionar(formal);
+
+  // Variante núcleo: remove preposições e artigos curtos quando o verso tem 5+ palavras
+  const palavras = limpa.split(" ").filter(Boolean);
+  if (palavras.length >= 5) {
+    const nucleo = palavras.filter((p) => {
+      const norm = normalizarTextoFaixa(p);
+      return norm.length >= 2 && !STOPWORDS_LETRA.has(norm);
+    });
+    if (nucleo.length >= 3 && nucleo.length < palavras.length) {
+      adicionar(nucleo.slice(0, 8).join(" "));
+    }
+  }
+
+  return variantes.slice(0, 3);
+}
+
+export interface ResultadoAderenciaLetra {
+  corresponde: boolean;
+  cobertura: number;
+  janelaProxima: boolean;
+  pontuacao: number;
+}
+
+/**
+ * Mede globalmente se a letra real de uma música (ex.: LRCLIB) realmente contém
+ * o trecho cantado/digitado pelo usuário, considerando proximidade entre as palavras.
+ */
+export function avaliarAderenciaLetra(
+  consulta: string,
+  textoLetra: string | null | undefined,
+  titulo: string,
+  artista: string
+): ResultadoAderenciaLetra {
+  const normConsulta = normalizarColoquialLetra(consulta);
+  const tokensConsulta = normConsulta
+    .split(" ")
+    .filter((t) => t.length >= 3 && !STOPWORDS_LETRA.has(t));
+
+  // Se o próprio título + artista já casam com a consulta (ex.: busca por nome da faixa)
+  const matchTitulo = avaliarCorrespondenciaFaixa(consulta, undefined, titulo, artista);
+  if (matchTitulo.corresponde && matchTitulo.pontuacao >= 85) {
+    return { corresponde: true, cobertura: 1, janelaProxima: true, pontuacao: 110 };
+  }
+
+  if (!textoLetra || tokensConsulta.length === 0) {
+    return { corresponde: false, cobertura: 0, janelaProxima: false, pontuacao: 0 };
+  }
+
+  const normLetra = normalizarColoquialLetra(textoLetra);
+  if (normLetra.includes(normConsulta) && normConsulta.length >= 8) {
+    return { corresponde: true, cobertura: 1, janelaProxima: true, pontuacao: 130 };
+  }
+
+  const unicosConsulta = Array.from(new Set(tokensConsulta));
+  const palavrasLetra = normLetra.split(" ").filter(Boolean);
+  const conjuntoLetra = new Set(palavrasLetra);
+
+  const encontrados = unicosConsulta.filter((t) => conjuntoLetra.has(t));
+  const cobertura = encontrados.length / unicosConsulta.length;
+
+  if (cobertura < 0.5) {
+    return {
+      corresponde: false,
+      cobertura,
+      janelaProxima: false,
+      pontuacao: Math.round(cobertura * 40),
+    };
+  }
+
+  // Verifica se as palavras encontradas aparecem próximas na letra (mesma estrofe/verso)
+  const tamanhoJanela = Math.max(16, unicosConsulta.length * 4);
+  let melhorJanela = 0;
+  const mapaConsulta = new Set(unicosConsulta);
+
+  for (let i = 0; i < palavrasLetra.length; i++) {
+    if (!mapaConsulta.has(palavrasLetra[i])) continue;
+    const vistos = new Set<string>();
+    const limite = Math.min(palavrasLetra.length, i + tamanhoJanela);
+    for (let j = i; j < limite; j++) {
+      if (mapaConsulta.has(palavrasLetra[j])) {
+        vistos.add(palavrasLetra[j]);
+      }
+    }
+    if (vistos.size > melhorJanela) {
+      melhorJanela = vistos.size;
+      if (melhorJanela === unicosConsulta.length) break;
+    }
+  }
+
+  const coberturaJanela = melhorJanela / unicosConsulta.length;
+  const janelaProxima = coberturaJanela >= 0.65;
+  const corresponde = janelaProxima || cobertura >= 0.85;
+  const pontuacao = Math.round(cobertura * 55 + coberturaJanela * 65);
+
+  return { corresponde, cobertura, janelaProxima, pontuacao };
+}

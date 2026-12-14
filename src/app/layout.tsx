@@ -6,9 +6,9 @@ export const metadata: Metadata = {
   description:
     "Identifique músicas por trecho de letra ou voz na Clareira Musical e receba metadados verificados, links de streaming e uma reação visual contextualizada da época.",
   icons: {
-    icon: [{ url: "/images/secret-cat.png", type: "image/png" }],
-    shortcut: [{ url: "/images/secret-cat.png", type: "image/png" }],
-    apple: [{ url: "/images/secret-cat.png", type: "image/png" }],
+    icon: [{ url: "/images/secret-cat.gif", type: "image/gif" }],
+    shortcut: [{ url: "/images/secret-cat.gif", type: "image/gif" }],
+    apple: [{ url: "/images/secret-cat.gif", type: "image/gif" }],
   },
 };
 

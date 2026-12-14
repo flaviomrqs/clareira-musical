@@ -379,15 +379,133 @@ describe("Testes de integração das rotas /api/*", () => {
     expect(jGet.encontrada).toBe(true);
     expect(jGet.musica.titulo).toBe("Bohemian Rhapsody");
 
-    const rPost = await buscarMusica(
+    const jPost = await buscarMusica(
       criarRequisicaoJson(
         "http://localhost:3000/api/musica/buscar",
         { titulo: "Bohemian Rhapsody", artista: "Queen" },
         "198.51.100.23"
       )
     );
-    const jPost = await rPost.json();
-    expect(rPost.status).toBe(200);
-    expect(jPost.encontrada).toBe(true);
+    expect(jPost.status).toBe(200);
+    const dadosPost = await jPost.json();
+    expect(dadosPost.encontrada).toBe(true);
+  });
+
+  it("POST /api/letras/buscar corrige letra cantada aproximada usando variantes e validação real da letra", async () => {
+    process.env.GENIUS_ACCESS_TOKEN = "token-teste";
+    limparCacheAmbiente();
+
+    globalThis.fetch = vi.fn(async (entrada: string | URL | Request) => {
+      const url = typeof entrada === "string" ? entrada : entrada.toString();
+
+      if (url.includes("api.genius.com/search")) {
+        const q = decodeURIComponent(url.split("q=")[1] ?? "");
+        // Na consulta literal com "para mim", Genius retorna falso positivo
+        if (q.toLowerCase().includes("para mim")) {
+          return respostaJson({
+            response: {
+              hits: [
+                {
+                  type: "song",
+                  result: {
+                    id: 501,
+                    title: "Pensamentos Soltos",
+                    primary_artist: { name: "A.D.N." },
+                    url: "https://genius.com/adn-pensamentos-soltos",
+                  },
+                },
+              ],
+            },
+          });
+        }
+        // Na variante coloquial/núcleo, Genius retorna a música verdadeira
+        return respostaJson({
+          response: {
+            hits: [
+              {
+                type: "song",
+                result: {
+                  id: 502,
+                  title: "Pássaro de Fogo",
+                  primary_artist: { name: "Paula Fernandes" },
+                  release_date_for_display: "2009",
+                  url: "https://genius.com/paula-fernandes-passaro-de-fogo",
+                },
+              },
+            ],
+          },
+        });
+      }
+
+      if (url.includes("lrclib.net/api/get") || url.includes("lrclib.net/api/search")) {
+        if (url.includes("Pensamentos")) {
+          return respostaJson(
+            url.includes("/get")
+              ? {
+                  id: 9001,
+                  trackName: "Pensamentos Soltos",
+                  artistName: "A.D.N.",
+                  plainLyrics: "Caminhando pela rua vendo a noite cair sem pensar em nada",
+                }
+              : [
+                  {
+                    id: 9001,
+                    trackName: "Pensamentos Soltos",
+                    artistName: "A.D.N.",
+                    plainLyrics: "Caminhando pela rua vendo a noite cair sem pensar em nada",
+                  },
+                ]
+          );
+        }
+        if (url.includes("ssaro") || url.includes("Paula")) {
+          const item = {
+            id: 9002,
+            trackName: "Pássaro de Fogo",
+            artistName: "Paula Fernandes",
+            albumName: "Pássaro de Fogo",
+            plainLyrics: "Vai se entregar pra mim\nComo a primeira vez\nVai delirar de amor\nSentir o meu calor",
+          };
+          return respostaJson(url.includes("/get") ? item : [item]);
+        }
+        return respostaJson([]);
+      }
+
+      if (url.includes("musicbrainz.org/ws/2/recording")) {
+        return respostaJson({
+          recordings: [
+            {
+              id: "mbid-passaro",
+              title: "Pássaro de Fogo",
+              score: 99,
+              "first-release-date": "2009-04-18",
+              "artist-credit": [{ name: "Paula Fernandes" }],
+            },
+          ],
+        });
+      }
+      if (url.includes("itunes.apple.com/search")) {
+        return respostaJson({ results: [] });
+      }
+      if (url.includes("api.deezer.com/search")) {
+        return respostaJson({ data: [] });
+      }
+      return respostaJson({ results: [] });
+    }) as typeof fetch;
+
+    const res = await buscarLetras(
+      criarRequisicaoJson(
+        "http://localhost:3000/api/letras/buscar",
+        {
+          consulta: "vai se entregar para mim como a primeira vez",
+          incluirMidia: false,
+        },
+        "198.51.100.88"
+      )
+    );
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(json.encontrada).toBe(true);
+    expect(json.musica.titulo).toBe("Pássaro de Fogo");
+    expect(json.musica.artista).toBe("Paula Fernandes");
   });
 });

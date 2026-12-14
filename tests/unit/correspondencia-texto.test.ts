@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  avaliarAderenciaLetra,
   avaliarCorrespondenciaFaixa,
   faixaCorresponde,
+  gerarVariantesConsultaLetra,
   normalizarTextoArtista,
   normalizarTextoFaixa,
 } from "@/lib/correspondencia-texto";
@@ -27,5 +29,35 @@ describe("correspondência global de título e artista", () => {
     const semArtista = avaliarCorrespondenciaFaixa("Evidências", "Chitãozinho & Xororó", "Evidências", "");
     expect(semArtista.corresponde).toBe(false);
     expect(semArtista.motivo).toBe("artista_ausente");
+  });
+
+  it("gera variantes coloquiais e núcleo para letras cantadas aproximadas", () => {
+    const variantesPt = gerarVariantesConsultaLetra("Vai se entregar para mim, como a primeira vez");
+    expect(variantesPt.length).toBeGreaterThanOrEqual(2);
+    expect(variantesPt.some((v) => v.includes("pra mim"))).toBe(true);
+    expect(variantesPt.some((v) => v.includes("entregar mim"))).toBe(true);
+
+    const variantesEn = gerarVariantesConsultaLetra("I am going to give you up never");
+    expect(variantesEn.some((v) => v.includes("gonna"))).toBe(true);
+  });
+
+  it("valida aderência real na letra e rejeita músicas que não contêm o verso", () => {
+    const letraReal = "Vai se entregar pra mim\nComo a primeira vez\nVai delirar de amor\nSentir o meu calor";
+    const ok = avaliarAderenciaLetra(
+      "vai se entregar para mim como na primeira vez",
+      letraReal,
+      "Pássaro de Fogo",
+      "Paula Fernandes"
+    );
+    expect(ok.corresponde).toBe(true);
+    expect(ok.janelaProxima).toBe(true);
+
+    const falsoPositivo = avaliarAderenciaLetra(
+      "vai se entregar para mim como na primeira vez",
+      "Hoje acordei cedo na cidade pensando em outras coisas sem sentido",
+      "Pensamentos Soltos",
+      "A.D.N."
+    );
+    expect(falsoPositivo.corresponde).toBe(false);
   });
 });

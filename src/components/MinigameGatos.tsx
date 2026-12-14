@@ -151,7 +151,7 @@ export function MinigameGatos({ aoEncontrarGato }: PropsMinigameGatos) {
                 filter: destacado
                   ? "brightness(1.1) opacity(1) drop-shadow(0 0 8px rgba(244,226,133,0.95))"
                   : gato.estiloCamuflagem,
-                transform: destacado ? "scale(1.18)" : undefined,
+                transform: `translate(${gato.deslocamentoX ?? 0}px, ${gato.deslocamentoY ?? 0}px)${destacado ? " scale(1.2)" : ""}`,
               }}
             >
               {fugiu && (
@@ -163,7 +163,7 @@ export function MinigameGatos({ aoEncontrarGato }: PropsMinigameGatos) {
                 </span>
               )}
               <img
-                src="/images/secret-cat.png"
+                src="/images/secret-cat.gif"
                 alt=""
                 width={gato.tamanhoPx}
                 height={gato.tamanhoPx}
@@ -209,7 +209,7 @@ export function MinigameGatos({ aoEncontrarGato }: PropsMinigameGatos) {
             )}
 
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] border-2 border-[#16261B] bg-[#153322]/90 text-[#F4E285] shadow-[2px_2px_0_#16261B]">
-              <img src="/images/secret-cat.png" alt="" width={18} height={18} className="cat-sprite" />
+              <img src="/images/secret-cat.gif" alt="" width={18} height={18} className="cat-sprite" />
               <span className="font-hud text-[11px] tracking-wide">
                 {idsEncontrados.length}/{TOTAL_GATOS_SECRETOS}
               </span>
@@ -268,8 +268,8 @@ export function MinigameGatos({ aoEncontrarGato }: PropsMinigameGatos) {
               <div className="p-6 flex flex-col items-center text-center gap-4">
                 <div className="p-3 rounded-[6px] border-2 border-[#16261B] bg-[#EFEAD1] shadow-[2px_2px_0_#16261B]">
                   <img
-                    src="/images/secret-cat.png"
-                    alt="Gatinho Pixelado de Bandana Azul"
+                    src="/images/secret-cat.gif"
+                    alt="Gatinho Pixelado Animado"
                     width={64}
                     height={64}
                     className="cat-sprite mx-auto"
