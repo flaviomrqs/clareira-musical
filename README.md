@@ -42,11 +42,29 @@ A ideia é direta: você lembra só de um pedacinho de uma música e quer redesc
 
 ---
 
+## 🆕 Novidades da Versão 1.1
+
+- **Barra `MATCH!` 100% real baseada na letra:** cálculo de aderência comparando o trecho pesquisado diretamente com a letra oficial da música (cores dinâmicas e detalhamento de palavras confirmadas).
+- **Busca mais inteligente e precisa:** janelas deslizantes automáticas para frases longas ou com ruído de microfone, confirmação por sequência contígua na letra e desempate automático pela maior aderência real.
+- **Novo layout de botões + YouTube Music gratuito:** trio **Spotify + Apple Music / Ouvir Faixa + YT Music** na mesma linha, com **`NOVA BUSCA`** ao lado de **`NÃO É ESSA? CORRIGIR`**.
+- **Controle de volume deslizável na Prévia 30s:** 20 níveis de `5%` em `5%` (clique ou arraste com mouse/toque), botão de mudo e volume salvo automaticamente no navegador.
+- **Correção assistida com sugestões e Upstash Redis:** sugestões parecidas em 1 clique, autocomplete em tempo real (`/api/musica/sugestoes`), validação real contra falsas correções (`/api/letras/aprender`) e persistência global no **Upstash Redis**.
+- **Minigame e Favicon animados:** troca para `secret-cat.gif`, pool expandido para 24 esconderijos com deslocamento aleatório (jitter) e 2 gatos fujões garantidos.
+- **Acervo poético expandido:** 159 frases e versos musicais únicos com autoria atribuída.
+
+<div align="center">
+
+![Layout de Botões Escolhido — Clareira Musical v1.1](./public/images/layout-botoes-v1.1.jpg)
+
+</div>
+
+---
+
 ## 🗺️ Arquitetura do Projeto
 
 <div align="center">
 
-![Arquitetura do Sistema — Clareira Musical v1.0](./public/images/arquitetura-clareira-musical.jpg)
+![Arquitetura do Sistema — Clareira Musical v1.1](./public/images/arquitetura-clareira-musical.jpg)
 
 </div>
 
@@ -56,7 +74,7 @@ A ideia é direta: você lembra só de um pedacinho de uma música e quer redesc
 clareira-musical/
 ├── public/
 │   ├── cursors/                   # Cursores PNG 32x32 em pixel-art
-│   └── images/                    # Fundos HD (desktop 16:9, mobile 9:16), diagrama e sprite secreto
+│   └── images/                    # Fundos HD (desktop 16:9, mobile 9:16), diagrama, layout e sprite secreto
 ├── src/
 │   ├── app/
 │   │   ├── api/
