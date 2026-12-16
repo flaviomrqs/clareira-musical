@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as obterSaude } from "@/app/api/saude/route";
 import { POST as buscarLetras } from "@/app/api/letras/buscar/route";
+import { POST as aprenderLetra } from "@/app/api/letras/aprender/route";
 import { POST as buscarMidia } from "@/app/api/midia/buscar/route";
 import { GET as obterMusica, POST as buscarMusica } from "@/app/api/musica/buscar/route";
+import { GET as obterSugestoes } from "@/app/api/musica/sugestoes/route";
+import { configurarAprendizadoParaTeste } from "@/lib/aprendizado-letras";
 import { limparCacheMemoria } from "@/lib/cache";
 import { limparCacheAmbiente } from "@/lib/ambiente";
+import os from "node:os";
+import path from "node:path";
+import { promises as fs } from "node:fs";
 
 const respostaJson = (dados: unknown, status = 200) =>
   new Response(JSON.stringify(dados), {
@@ -23,6 +29,7 @@ function criarRequisicaoJson(url: string, corpo: unknown, ip = "198.51.100.10") 
 describe("Testes de integração das rotas /api/*", () => {
   const fetchOriginal = globalThis.fetch;
   const envOriginal = { ...process.env };
+  let arquivoAprendizadoTemp = "";
 
   beforeEach(() => {
     process.env = { ...envOriginal };
@@ -35,12 +42,16 @@ describe("Testes de integração das rotas /api/*", () => {
     delete process.env.MEME_PROVIDERS_ORDER;
     limparCacheAmbiente();
     limparCacheMemoria();
+    arquivoAprendizadoTemp = path.join(os.tmpdir(), `rotas-aprendizado-${Date.now()}-${Math.random().toString(16).slice(2)}.json`);
+    configurarAprendizadoParaTeste(arquivoAprendizadoTemp);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     globalThis.fetch = fetchOriginal;
     process.env = envOriginal;
     limparCacheAmbiente();
+    configurarAprendizadoParaTeste(null);
+    await fs.rm(arquivoAprendizadoTemp, { force: true }).catch(() => undefined);
     vi.restoreAllMocks();
   });
 
@@ -507,5 +518,269 @@ describe("Testes de integração das rotas /api/*", () => {
     expect(json.encontrada).toBe(true);
     expect(json.musica.titulo).toBe("Pássaro de Fogo");
     expect(json.musica.artista).toBe("Paula Fernandes");
+    expect(json.musica.indiceMatch).toBeGreaterThanOrEqual(80);
+    expect(Array.isArray(json.alternativas)).toBe(true);
+  });
+
+  it("GET /api/musica/sugestoes retorna sugestões deduplicadas de iTunes e Deezer", async () => {
+    globalThis.fetch = vi.fn(async (entrada: string | URL | Request) => {
+      const url = typeof entrada === "string" ? entrada : entrada.toString();
+      if (url.includes("itunes.apple.com/search")) {
+        return respostaJson({
+          results: [
+            {
+              trackName: "Pássaro de Fogo",
+              artistName: "Paula Fernandes",
+              collectionName: "Pássaro de Fogo",
+              releaseDate: "2009-04-18T00:00:00Z",
+              artworkUrl100: "https://is1-ssl.mzstatic.com/capa.jpg",
+            },
+          ],
+        });
+      }
+      if (url.includes("api.deezer.com/search")) {
+        return respostaJson({
+          data: [
+            {
+              title: "Pássaro de Fogo",
+              artist: { name: "Paula Fernandes" },
+              album: { title: "Pássaro de Fogo", cover_medium: "https://cdn-images.dzcdn.net/capa.jpg" },
+            },
+            {
+              title: "Pra Você",
+              artist: { name: "Paula Fernandes" },
+              album: { title: "Ao Vivo", cover_medium: "https://cdn-images.dzcdn.net/capa2.jpg" },
+            },
+          ],
+        });
+      }
+      return respostaJson({});
+    }) as typeof fetch;
+
+    const res = await obterSugestoes(
+      new Request("http://localhost:3000/api/musica/sugestoes?q=Paula%20Fernandes", {
+        headers: { "x-forwarded-for": "198.51.100.90" },
+      })
+    );
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(json.sucesso).toBe(true);
+    expect(json.sugestoes).toHaveLength(2);
+    expect(json.sugestoes[0].titulo).toBe("Pássaro de Fogo");
+  });
+
+  it("POST /api/letras/aprender aceita correção com letra correlacionada e bloqueia falso treinamento", async () => {
+    globalThis.fetch = vi.fn(async (entrada: string | URL | Request) => {
+      const url = typeof entrada === "string" ? entrada : entrada.toString();
+      if (url.includes("musicbrainz.org/ws/2/recording")) {
+        if (url.includes("Falsa")) {
+          return respostaJson({
+            recordings: [
+              {
+                id: "mbid-falsa",
+                title: "Música Falsa Aleatória",
+                score: 99,
+                "first-release-date": "2020-01-01",
+                "artist-credit": [{ name: "Artista Aleatório" }],
+              },
+            ],
+          });
+        }
+        return respostaJson({
+          recordings: [
+            {
+              id: "mbid-aprendido",
+              title: "Tempo Perdido",
+              score: 100,
+              "first-release-date": "1986-07-20",
+              "artist-credit": [{ name: "Legião Urbana" }],
+            },
+          ],
+        });
+      }
+      if (url.includes("lrclib.net/api")) {
+        if (url.includes("Falsa")) {
+          const itemFalso = {
+            id: 7001,
+            trackName: "Música Falsa Aleatória",
+            artistName: "Artista Aleatório",
+            plainLyrics: "Banana abacaxi foguete espacial na lua distante",
+          };
+          return respostaJson(url.includes("/get") ? itemFalso : [itemFalso]);
+        }
+        if (url.includes("Tempo")) {
+          const itemReal = {
+            id: 7002,
+            trackName: "Tempo Perdido",
+            artistName: "Legião Urbana",
+            plainLyrics: "Todos os dias quando acordo\nNão tenho mais o tempo que passou\nMas tenho muito tempo",
+          };
+          return respostaJson(url.includes("/get") ? itemReal : [itemReal]);
+        }
+        return respostaJson([]);
+      }
+      if (url.includes("itunes.apple.com/search")) return respostaJson({ results: [] });
+      if (url.includes("api.deezer.com/search")) return respostaJson({ data: [] });
+      if (url.includes("api.openverse.org")) return respostaJson({ results: [] });
+      return respostaJson({ results: [] });
+    }) as typeof fetch;
+
+    // 1) Tentativa de FALSO treinamento (letra 0% correlacionada) -> NÃO deve ser gravada
+    const falso = await aprenderLetra(
+      criarRequisicaoJson(
+        "http://localhost:3000/api/letras/aprender",
+        {
+          consulta: "todos os dias quando acordo nao tenho mais o tempo que passou",
+          titulo: "Música Falsa Aleatória",
+          artista: "Artista Aleatório",
+          musicaAnterior: { titulo: "Tempo Perdido", artista: "Legião Urbana", indiceMatch: 95 },
+          incluirMidia: false,
+        },
+        "198.51.100.91"
+      )
+    );
+    const jsonFalso = await falso.json();
+    expect(falso.status).toBe(200);
+    expect(jsonFalso.musica.indiceMatch).toBeLessThan(30);
+
+    // Próxima busca NÃO pode ter sido contaminada pelo falso treinamento
+    const buscaPosFalso = await buscarLetras(
+      criarRequisicaoJson(
+        "http://localhost:3000/api/letras/buscar",
+        {
+          consulta: "todos os dias quando acordo nao tenho mais o tempo que passou",
+          incluirMidia: false,
+        },
+        "198.51.100.92"
+      )
+    );
+    const jsonPosFalso = await buscaPosFalso.json();
+    expect(jsonPosFalso.musica?.titulo).not.toBe("Música Falsa Aleatória");
+
+    // 2) Correção LEGÍTIMA (letra 100% correlacionada) -> salva silenciosamente
+    const real = await aprenderLetra(
+      criarRequisicaoJson(
+        "http://localhost:3000/api/letras/aprender",
+        {
+          consulta: "todos os dias quando acordo nao tenho mais o tempo que passou",
+          titulo: "Tempo Perdido",
+          artista: "Legião Urbana",
+          anoLancamento: 1986,
+          incluirMidia: false,
+        },
+        "198.51.100.93"
+      )
+    );
+    const jsonReal = await real.json();
+    expect(real.status).toBe(200);
+    expect(jsonReal.musica.indiceMatch).toBeGreaterThanOrEqual(90);
+
+    // Próxima busca já encontra a música certa sem mencionar "aprendido"
+    const buscaPosReal = await buscarLetras(
+      criarRequisicaoJson(
+        "http://localhost:3000/api/letras/buscar",
+        {
+          consulta: "todos os dias quando acordo nao tenho mais o tempo que passou",
+          incluirMidia: false,
+        },
+        "198.51.100.94"
+      )
+    );
+    const jsonPosReal = await buscaPosReal.json();
+    expect(buscaPosReal.status).toBe(200);
+    expect(jsonPosReal.encontrada).toBe(true);
+    expect(jsonPosReal.musica.titulo).toBe("Tempo Perdido");
+    expect(jsonPosReal.musica.artista).toBe("Legião Urbana");
+    expect(jsonPosReal.musica.detalheMatch).not.toContain("Aprendido");
+  });
+
+  it("POST /api/letras/buscar desempata candidatos pela maior aderência real na letra (Item B)", async () => {
+    process.env.GENIUS_ACCESS_TOKEN = "token-teste";
+    limparCacheAmbiente();
+
+    globalThis.fetch = vi.fn(async (entrada: string | URL | Request) => {
+      const url = typeof entrada === "string" ? entrada : entrada.toString();
+      if (url.includes("api.genius.com/search")) {
+        return respostaJson({
+          response: {
+            hits: [
+              {
+                type: "song",
+                result: {
+                  id: 801,
+                  title: "Faixa Parcial",
+                  primary_artist: { name: "Artista Parcial" },
+                  url: "https://genius.com/parcial",
+                },
+              },
+              {
+                type: "song",
+                result: {
+                  id: 802,
+                  title: "Faixa Exata",
+                  primary_artist: { name: "Artista Exato" },
+                  release_date_for_display: "1998",
+                  url: "https://genius.com/exata",
+                },
+              },
+            ],
+          },
+        });
+      }
+      if (url.includes("lrclib.net/api")) {
+        if (url.includes("Parcial")) {
+          const item = {
+            id: 8001,
+            trackName: "Faixa Parcial",
+            artistName: "Artista Parcial",
+            plainLyrics: "Estrela distante brilha noite calma no horizonte",
+          };
+          return respostaJson(url.includes("/get") ? item : [item]);
+        }
+        if (url.includes("Exata")) {
+          const item = {
+            id: 8002,
+            trackName: "Faixa Exata",
+            artistName: "Artista Exato",
+            plainLyrics: "Estrela distante brilha forte nesta madrugada de verão",
+          };
+          return respostaJson(url.includes("/get") ? item : [item]);
+        }
+        return respostaJson([]);
+      }
+      if (url.includes("musicbrainz.org/ws/2/recording")) {
+        return respostaJson({
+          recordings: [
+            {
+              id: "mbid-exata",
+              title: "Faixa Exata",
+              score: 99,
+              "first-release-date": "1998-05-10",
+              "artist-credit": [{ name: "Artista Exato" }],
+            },
+          ],
+        });
+      }
+      if (url.includes("itunes.apple.com/search")) return respostaJson({ results: [] });
+      if (url.includes("api.deezer.com/search")) return respostaJson({ data: [] });
+      return respostaJson({});
+    }) as typeof fetch;
+
+    const res = await buscarLetras(
+      criarRequisicaoJson(
+        "http://localhost:3000/api/letras/buscar",
+        {
+          consulta: "estrela distante brilha forte nesta madrugada de verão",
+          incluirMidia: false,
+        },
+        "198.51.100.99"
+      )
+    );
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(json.encontrada).toBe(true);
+    expect(json.musica.titulo).toBe("Faixa Exata");
+    expect(json.musica.artista).toBe("Artista Exato");
+    expect(json.musica.indiceMatch).toBe(100);
   });
 });

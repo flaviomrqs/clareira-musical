@@ -204,6 +204,11 @@ textarea {
   color: #ffffff;
 }
 
+.forest-btn-ytmusic {
+  background-color: #d93b3b;
+  color: #ffffff;
+}
+
 .forest-btn-mic {
   background-color: var(--mm-mic);
   color: #ffffff;
@@ -212,6 +217,20 @@ textarea {
 .forest-btn-cream {
   background-color: #faf7e8;
   color: #16261b;
+}
+
+.forest-btn-dashed {
+  background-color: #efead1;
+  color: #16261b;
+  border-style: dashed;
+  border-color: #7a7456;
+  box-shadow: none;
+}
+
+.forest-btn-dashed:hover {
+  background-color: #f4df74;
+  border-style: solid;
+  border-color: #16261b;
 }
 
 @keyframes mm-pulse-ring {

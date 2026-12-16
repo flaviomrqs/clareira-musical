@@ -2,6 +2,7 @@ import type {
   ItemMidia,
   ResultadoLetra,
   ResultadoMusica,
+  SugestaoMusica,
   TentativaProvedor,
 } from "./musica";
 
@@ -16,9 +17,11 @@ export type VisaoAtiva = "busca" | "historico";
 
 export interface DadosIdentificacao {
   metodo: "letra";
+  consultaOriginal?: string;
   musica: ResultadoMusica;
   letra: ResultadoLetra | null;
   midia: ItemMidia | null;
+  alternativas?: SugestaoMusica[];
   fontesConsultadas: TentativaProvedor[];
 }
 

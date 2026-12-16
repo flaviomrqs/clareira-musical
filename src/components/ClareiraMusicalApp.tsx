@@ -10,6 +10,7 @@ import type {
   RegistroHistorico,
   VisaoAtiva,
 } from "@/types/interface";
+import type { SugestaoMusica } from "@/types/musica";
 import { AvisoErro } from "./AvisoErro";
 import { BarraSuperior } from "./BarraSuperior";
 import { CartaoResultado } from "./CartaoResultado";
@@ -86,6 +87,8 @@ export function ClareiraMusicalApp() {
   const [estadoErro, setEstadoErro] = useState<EstadoErroInterface | null>(null);
   const [midiasVistas, setMidiasVistas] = useState<string[]>([]);
   const [sorteandoMidia, setSorteandoMidia] = useState(false);
+  const [corrigindoMusica, setCorrigindoMusica] = useState(false);
+  const [avisoAprendido, setAvisoAprendido] = useState<string | null>(null);
 
   const historico = useHistoricoPesquisas();
   const audioFloresta = useAudioFloresta();
@@ -123,6 +126,7 @@ export function ClareiraMusicalApp() {
       setFase("processando");
       setEstadoErro(null);
       setSorteandoMidia(false);
+      setAvisoAprendido(null);
 
       try {
         const idsExcluidos = Array.from(
@@ -159,9 +163,11 @@ export function ClareiraMusicalApp() {
 
         const proximoResultado: DadosIdentificacao = {
           metodo: "letra",
+          consultaOriginal: limpo,
           musica: dados.musica,
           letra: dados.letra ?? null,
           midia: dados.midia ?? null,
+          alternativas: Array.isArray(dados.alternativas) ? dados.alternativas : [],
           fontesConsultadas: dados.meta?.fontesConsultadas ?? [],
         };
 
@@ -227,6 +233,73 @@ export function ClareiraMusicalApp() {
     }
   }, [midiasVistas, resultado, sorteandoMidia]);
 
+  const corrigirEAprenderMusica = useCallback(
+    async (sugestao: SugestaoMusica) => {
+      if (!resultado?.consultaOriginal || corrigindoMusica) return;
+      setCorrigindoMusica(true);
+      setAvisoAprendido(null);
+
+      try {
+        const idsExcluidos = Array.from(
+          new Set([...carregarMidiasVistasSessao(), ...midiasVistas])
+        ).slice(-24);
+
+        const res = await fetch("/api/letras/aprender", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            consulta: resultado.consultaOriginal,
+            titulo: sugestao.titulo,
+            artista: sugestao.artista,
+            album: sugestao.album,
+            anoLancamento: sugestao.anoLancamento,
+            capa: sugestao.capa,
+            musicaAnterior: {
+              titulo: resultado.musica.titulo,
+              artista: resultado.musica.artista,
+              indiceMatch: resultado.musica.indiceMatch,
+            },
+            idsExcluidos,
+          }),
+        });
+        const dados = await res.json();
+        if (!res.ok || !dados.sucesso || !dados.musica) {
+          setAvisoAprendido("Não foi possível salvar a correção agora. Tente novamente.");
+          return;
+        }
+
+        const proximoIdMidia = dados.midia?.id ? String(dados.midia.id) : "";
+        const proximasVistas = proximoIdMidia
+          ? registrarMidiaVistaSessao(idsExcluidos, proximoIdMidia)
+          : idsExcluidos;
+
+        const atualizado: DadosIdentificacao = {
+          metodo: "letra",
+          consultaOriginal: resultado.consultaOriginal,
+          musica: dados.musica,
+          letra: dados.letra ?? null,
+          midia: dados.midia ?? null,
+          alternativas: (resultado.alternativas ?? []).filter(
+            (a) => !(a.titulo === sugestao.titulo && a.artista === sugestao.artista)
+          ),
+          fontesConsultadas: dados.meta?.fontesConsultadas ?? [],
+        };
+
+        setMidiasVistas(proximasVistas);
+        setResultado(atualizado);
+        historico.registrarPesquisa(resultado.consultaOriginal, atualizado);
+        setAvisoAprendido(
+          `✓ Música atualizada para "${dados.musica.titulo} — ${dados.musica.artista}".`
+        );
+      } catch {
+        setAvisoAprendido("Falha de conexão ao salvar a correção.");
+      } finally {
+        setCorrigindoMusica(false);
+      }
+    },
+    [corrigindoMusica, historico, midiasVistas, resultado]
+  );
+
   const voltarInicio = useCallback(() => {
     cancelarRequisicoesPendentes();
     setVisaoAtiva("busca");
@@ -235,6 +308,8 @@ export function ClareiraMusicalApp() {
     setEstadoErro(null);
     setMidiasVistas([]);
     setSorteandoMidia(false);
+    setCorrigindoMusica(false);
+    setAvisoAprendido(null);
     setFase("ocioso");
   }, [cancelarRequisicoesPendentes]);
 
@@ -244,7 +319,10 @@ export function ClareiraMusicalApp() {
       setVisaoAtiva("busca");
       setEstadoErro(null);
       setSorteandoMidia(false);
-      setResultado(registro.resultado);
+      setResultado({
+        ...registro.resultado,
+        consultaOriginal: registro.resultado.consultaOriginal ?? registro.consulta,
+      });
       setMidiasVistas(registro.resultado.midia?.id ? [String(registro.resultado.midia.id)] : []);
       setFase("sucesso");
     },
@@ -312,7 +390,10 @@ export function ClareiraMusicalApp() {
                 <CartaoResultado
                   dados={resultado}
                   sorteandoMidia={sorteandoMidia}
+                  corrigindoMusica={corrigindoMusica}
+                  avisoAprendido={avisoAprendido}
                   aoSortearOutraMidia={() => void sortearOutraMidia()}
+                  aoCorrigirMusica={(sug) => void corrigirEAprenderMusica(sug)}
                   aoVoltar={voltarInicio}
                   aoAlterarPreviaTocando={aoAlterarPrevia}
                 />

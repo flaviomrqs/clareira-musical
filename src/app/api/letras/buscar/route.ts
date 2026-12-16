@@ -123,6 +123,7 @@ export async function POST(requisicao: Request) {
       musica: saidaLetra.musica,
       letra: saidaLetra.letra,
       midia: saidaMidia?.midia ?? null,
+      alternativas: saidaLetra.alternativas,
       meta,
     });
   } catch (erro) {

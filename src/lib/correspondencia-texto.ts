@@ -223,10 +223,12 @@ function normalizarColoquialLetra(texto: string): string {
 }
 
 /**
- * Gera até 3 variantes globais de busca para trechos cantados/digitados:
+ * Gera variantes globais de busca para trechos cantados/digitados:
  * 1) consulta original limpa;
  * 2) forma coloquial (ex.: "para" -> "pra", "estou" -> "to", "going to" -> "gonna");
- * 3) núcleo sem preposições/artigos curtos sujeitos a erro ao cantar ou ditar no microfone.
+ * 3) núcleo sem preposições/artigos curtos;
+ * 4) janelas deslizantes (segunda metade e primeira metade) quando o trecho é longo (>= 7 palavras),
+ *    recuperando buscas em que parte do áudio/microfone foi transcrita com ruído.
  */
 export function gerarVariantesConsultaLetra(consulta: string): string[] {
   const limpa = consulta.replace(/[.,!?;:"'()[\]{}]+/g, " ").replace(/\s+/g, " ").trim();
@@ -267,7 +269,21 @@ export function gerarVariantesConsultaLetra(consulta: string): string[] {
     }
   }
 
-  return variantes.slice(0, 3);
+  // Janelas deslizantes para trechos longos (>= 7 palavras): recupera ruído no início ou fim
+  if (palavras.length >= 7) {
+    const tamJanela = Math.min(6, Math.max(4, Math.ceil(palavras.length / 2)));
+    // Segunda metade (final da frase — muito comum o início ter ruído de microfone)
+    adicionar(palavras.slice(-tamJanela).join(" "));
+    // Primeira metade (início da frase — caso o ruído esteja no final)
+    adicionar(palavras.slice(0, tamJanela).join(" "));
+    // Miolo da frase (para frases muito longas >= 10 palavras)
+    if (palavras.length >= 10) {
+      const inicioMeio = Math.floor((palavras.length - tamJanela) / 2);
+      adicionar(palavras.slice(inicioMeio, inicioMeio + tamJanela).join(" "));
+    }
+  }
+
+  return variantes.slice(0, 5);
 }
 
 export interface ResultadoAderenciaLetra {
@@ -275,6 +291,11 @@ export interface ResultadoAderenciaLetra {
   cobertura: number;
   janelaProxima: boolean;
   pontuacao: number;
+  palavrasEncontradas: number;
+  totalPalavras: number;
+  matchExato: boolean;
+  indicePercentual: number;
+  detalhe: string;
 }
 
 /**
@@ -291,35 +312,92 @@ export function avaliarAderenciaLetra(
   const tokensConsulta = normConsulta
     .split(" ")
     .filter((t) => t.length >= 3 && !STOPWORDS_LETRA.has(t));
+  const unicosConsulta = Array.from(new Set(tokensConsulta));
 
   // Se o próprio título + artista já casam com a consulta (ex.: busca por nome da faixa)
   const matchTitulo = avaliarCorrespondenciaFaixa(consulta, undefined, titulo, artista);
   if (matchTitulo.corresponde && matchTitulo.pontuacao >= 85) {
-    return { corresponde: true, cobertura: 1, janelaProxima: true, pontuacao: 110 };
+    const pct = Math.min(98, Math.max(85, matchTitulo.pontuacao));
+    return {
+      corresponde: true,
+      cobertura: 1,
+      janelaProxima: true,
+      pontuacao: 110,
+      palavrasEncontradas: unicosConsulta.length,
+      totalPalavras: unicosConsulta.length,
+      matchExato: true,
+      indicePercentual: pct,
+      detalhe: "Título e artista confirmados diretamente",
+    };
   }
 
-  if (!textoLetra || tokensConsulta.length === 0) {
-    return { corresponde: false, cobertura: 0, janelaProxima: false, pontuacao: 0 };
+  if (!textoLetra || unicosConsulta.length === 0) {
+    return {
+      corresponde: false,
+      cobertura: 0,
+      janelaProxima: false,
+      pontuacao: 0,
+      palavrasEncontradas: 0,
+      totalPalavras: unicosConsulta.length,
+      matchExato: false,
+      indicePercentual: 0,
+      detalhe: "Sem letra disponível para conferência",
+    };
   }
 
   const normLetra = normalizarColoquialLetra(textoLetra);
   if (normLetra.includes(normConsulta) && normConsulta.length >= 8) {
-    return { corresponde: true, cobertura: 1, janelaProxima: true, pontuacao: 130 };
+    return {
+      corresponde: true,
+      cobertura: 1,
+      janelaProxima: true,
+      pontuacao: 130,
+      palavrasEncontradas: unicosConsulta.length,
+      totalPalavras: unicosConsulta.length,
+      matchExato: true,
+      indicePercentual: 100,
+      detalhe: `Trecho exato confirmado na letra (${unicosConsulta.length}/${unicosConsulta.length} palavras)`,
+    };
   }
 
-  const unicosConsulta = Array.from(new Set(tokensConsulta));
   const palavrasLetra = normLetra.split(" ").filter(Boolean);
   const conjuntoLetra = new Set(palavrasLetra);
 
+  // Detecta maior sequência contígua de palavras de conteúdo da consulta dentro da letra real
+  // (permite confirmar trechos parcialmente corrompidos pelo microfone quando >= 3 palavras raras batem em sequência)
+  const palavrasConteudoLetra = palavrasLetra.filter((t) => t.length >= 3 && !STOPWORDS_LETRA.has(t));
+  let maiorSequenciaContigua = 0;
+  for (let i = 0; i < tokensConsulta.length; i++) {
+    for (let j = 0; j < palavrasConteudoLetra.length; j++) {
+      if (tokensConsulta[i] !== palavrasConteudoLetra[j]) continue;
+      let k = 0;
+      while (
+        i + k < tokensConsulta.length &&
+        j + k < palavrasConteudoLetra.length &&
+        tokensConsulta[i + k] === palavrasConteudoLetra[j + k]
+      ) {
+        k++;
+      }
+      if (k > maiorSequenciaContigua) maiorSequenciaContigua = k;
+    }
+  }
+
   const encontrados = unicosConsulta.filter((t) => conjuntoLetra.has(t));
   const cobertura = encontrados.length / unicosConsulta.length;
+  const temSequenciaForte = maiorSequenciaContigua >= 3;
 
-  if (cobertura < 0.5) {
+  if (cobertura < 0.5 && !temSequenciaForte) {
+    const pct = Math.round(cobertura * 45);
     return {
       corresponde: false,
       cobertura,
       janelaProxima: false,
       pontuacao: Math.round(cobertura * 40),
+      palavrasEncontradas: encontrados.length,
+      totalPalavras: unicosConsulta.length,
+      matchExato: false,
+      indicePercentual: pct,
+      detalhe: `${encontrados.length}/${unicosConsulta.length} palavras encontradas na letra`,
     };
   }
 
@@ -344,9 +422,28 @@ export function avaliarAderenciaLetra(
   }
 
   const coberturaJanela = melhorJanela / unicosConsulta.length;
-  const janelaProxima = coberturaJanela >= 0.65;
+  const janelaProxima = coberturaJanela >= 0.65 || temSequenciaForte;
   const corresponde = janelaProxima || cobertura >= 0.85;
-  const pontuacao = Math.round(cobertura * 55 + coberturaJanela * 65);
+  const bonusSequencia = temSequenciaForte ? Math.min(35, maiorSequenciaContigua * 10) : 0;
+  const pontuacao = Math.round(cobertura * 55 + coberturaJanela * 65 + bonusSequencia);
+  const pctBase = Math.round(cobertura * 50 + coberturaJanela * 50);
+  const pctSequencia = temSequenciaForte ? Math.min(92, 62 + maiorSequenciaContigua * 7) : 0;
+  const indicePercentual = Math.min(98, Math.max(40, Math.max(pctBase, pctSequencia)));
+  const detalhe = temSequenciaForte && cobertura < 0.7
+    ? `Trecho contínuo de ${maiorSequenciaContigua} palavras confirmado na letra`
+    : janelaProxima
+      ? `${melhorJanela}/${unicosConsulta.length} palavras confirmadas na mesma estrofe`
+      : `${encontrados.length}/${unicosConsulta.length} palavras encontradas na letra`;
 
-  return { corresponde, cobertura, janelaProxima, pontuacao };
+  return {
+    corresponde,
+    cobertura,
+    janelaProxima,
+    pontuacao,
+    palavrasEncontradas: encontrados.length,
+    totalPalavras: unicosConsulta.length,
+    matchExato: false,
+    indicePercentual,
+    detalhe,
+  };
 }

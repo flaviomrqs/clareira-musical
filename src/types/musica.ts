@@ -27,6 +27,15 @@ export type FonteMidia =
   | "giphy"
   | "cartao-retro";
 
+export interface SugestaoMusica {
+  titulo: string;
+  artista: string;
+  album: string | null;
+  anoLancamento: number | null;
+  capa: string | null;
+  fonte: FonteMusica;
+}
+
 export interface ResultadoMusica {
   titulo: string;
   artista: string;
@@ -45,6 +54,9 @@ export interface ResultadoMusica {
   fonte: FonteMusica;
   fontesUsadas: FonteMusica[];
   correspondenciaVerificada?: boolean;
+  indiceMatch?: number;
+  detalheMatch?: string | null;
+  aprendidoPorUsuario?: boolean;
   climaSemantico?: string | null;
 }
 

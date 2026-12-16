@@ -60,4 +60,21 @@ describe("correspondência global de título e artista", () => {
     );
     expect(falsoPositivo.corresponde).toBe(false);
   });
+
+  it("gera janelas deslizantes e confirma sequência contígua quando parte da frase tem ruído de voz", () => {
+    const fraseComRuido = "rompe tá atrás distraiu-se dos quebrei a lança lancei no espaço";
+    const variantes = gerarVariantesConsultaLetra(fraseComRuido);
+    expect(variantes.some((v) => v.includes("quebrei a lança lancei no espaço"))).toBe(true);
+
+    const letraReal =
+      "Rompi tratados, traí os ritos\nQuebrei a lança, lancei no espaço\nUm grito, um desabafo";
+    const aderencia = avaliarAderenciaLetra(
+      fraseComRuido,
+      letraReal,
+      "Sangue Latino",
+      "Secos & Molhados"
+    );
+    expect(aderencia.corresponde).toBe(true);
+    expect(aderencia.indicePercentual).toBeGreaterThanOrEqual(80);
+  });
 });

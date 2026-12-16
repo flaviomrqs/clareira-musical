@@ -5,7 +5,7 @@
 
 *Descubra músicas por trechos de letra ou voz em uma clareira animada de 16 bits, com metadados verificados, prévia de áudio e reações visuais da época.*
 
-![Versão](https://img.shields.io/badge/VERS%C3%83O-1.0-153322?style=for-the-badge&color=2F5E3B&labelColor=153322)
+![Versão](https://img.shields.io/badge/VERS%C3%83O-1.1-153322?style=for-the-badge&color=2F5E3B&labelColor=153322)
 ![Next.js](https://img.shields.io/badge/NEXT.JS-15-153322?style=for-the-badge&logo=next.js&logoColor=F4E285)
 ![React](https://img.shields.io/badge/REACT-19-1F442C?style=for-the-badge&logo=react&logoColor=A3D929)
 ![TypeScript](https://img.shields.io/badge/TYPESCRIPT-5.8-153322?style=for-the-badge&logo=typescript&logoColor=F5F2DC)
@@ -34,7 +34,7 @@ A ideia é direta: você lembra só de um pedacinho de uma música e quer redesc
 | --- | --- |
 | 🌲 **Cenário Vivo em HD** | Fundos em pixel-art dedicados para Desktop (`16:9`) e Mobile (`9:16`), com raios de sol, vagalumes e folhas em movimento suave. |
 | 🖱️ **Cursores Personalizados** | Ponteiros PNG `32×32` em pixel-art criados sob medida para navegação, botões e campos de texto. |
-| 🎼 **Trilha Sonora Original 16-Bit** | Música calma de floresta sintetizada em tempo real via `Web Audio API` (flauta, harpa, baixo e brisa), com slider de volume `0%–100%`, botão `SOUND: ON / OFF`, sons em todos os botões e pausa automática quando a prévia de 30s ou o microfone estão ativos. |
+| 🎼 **Trilha Sonora & Prévia 30s** | Música calma de floresta sintetizada via `Web Audio API` (volume `0%–100%`) e prévia de 30s com barra de volume deslizável `5%–100%` (salva no navegador), além de links para **Spotify**, **Apple Music** e **YouTube Music**. |
 | 🎭 **Reações Visuais Aleatórias** | Combina **KLIPY**, **GIPHY** (opcional), **Openverse**, **Wikimedia Commons** e um **Card Temático da Década** em SVG, evitando repetições recentes na sessão. |
 | 📜 **Histórico Local** | Guarda suas últimas pesquisas no `localStorage` do navegador, exibindo as 3 mais recentes com expansão sob demanda. |
 | 🎶 **Inspiração Musical** | Exibe uma frase ou verso poético sobre música sorteado entre 159 opções com autoria atribuída a cada visita. |
@@ -105,7 +105,9 @@ O projeto adota boas práticas de segurança adequadas para produção:
 
 | Método | Rota | Descrição |
 | --- | --- | --- |
-| `POST` | `/api/letras/buscar` | Identifica a faixa por trecho de letra ou título/artista, valida metadados e sorteia uma reação visual. |
+| `POST` | `/api/letras/buscar` | Identifica a faixa por trecho de letra (com janelas deslizantes, Match real baseado na letra e sugestões parecidas). |
+| `POST` | `/api/letras/aprender` | Corrige a faixa com validação real de correlação na letra e persistência em Upstash Redis. |
+| `GET` | `/api/musica/sugestoes` | Autocomplete rápido de músicas (iTunes + Deezer) para correção assistida. |
 | `POST` | `/api/midia/buscar` | Sorteia uma nova reação visual contextualizada (botão **`OUTRA MÍDIA`**), respeitando `idsExcluidos`. |
 | `GET` / `POST` | `/api/musica/buscar` | Consulta e enriquece metadados musicais diretamente. |
 | `GET` | `/api/saude` | Retorna status da aplicação e disponibilidade dos provedores (sem expor segredos). |

@@ -1,3 +1,4 @@
+import { buscarAprendizadoPorLetra } from "@/lib/aprendizado-letras";
 import {
   avaliarAderenciaLetra,
   faixaCorresponde,
@@ -7,7 +8,13 @@ import {
 } from "@/lib/correspondencia-texto";
 import { registrador } from "@/lib/registro-logs";
 import { buscarEEnriquecerMusica } from "@/services/musica/orquestrador";
-import type { ResultadoLetra, ResultadoMusica, TentativaProvedor } from "@/types/musica";
+import { extrairAnoDeData } from "@/services/musica/tipos";
+import type {
+  ResultadoLetra,
+  ResultadoMusica,
+  SugestaoMusica,
+  TentativaProvedor,
+} from "@/types/musica";
 import { buscarCandidatosGenius, provedorGenius } from "./genius";
 import { provedorLrclib } from "./lrclib";
 import type { CandidatoLetra, EntradaBuscaLetra } from "./tipos";
@@ -15,11 +22,23 @@ import type { CandidatoLetra, EntradaBuscaLetra } from "./tipos";
 export interface SaidaOrquestradorLetra {
   musica: ResultadoMusica | null;
   letra: ResultadoLetra | null;
+  alternativas: SugestaoMusica[];
   tentativas: TentativaProvedor[];
 }
 
-function chaveCandidato(c: CandidatoLetra): string {
+function chaveCandidato(c: { titulo: string; artista: string }): string {
   return `${normalizarTextoFaixa(c.titulo)}::${normalizarTextoArtista(c.artista)}`;
+}
+
+function candidatoParaSugestao(c: CandidatoLetra): SugestaoMusica {
+  return {
+    titulo: c.titulo,
+    artista: c.artista,
+    album: c.album ?? null,
+    anoLancamento: extrairAnoDeData(c.dataLancamento),
+    capa: c.capa ?? null,
+    fonte: c.fonte,
+  };
 }
 
 async function validarCandidatoComLrclib(
@@ -32,6 +51,8 @@ async function validarCandidatoComLrclib(
   confirmadoPelaLetra: boolean;
   rejeitadoPelaLetra: boolean;
   pontuacaoAderencia: number;
+  indiceMatch: number;
+  detalheMatch: string;
 }> {
   const inicio = Date.now();
   try {
@@ -58,6 +79,10 @@ async function validarCandidatoComLrclib(
         confirmadoPelaLetra: aderencia.corresponde,
         rejeitadoPelaLetra: Boolean(textoLetra) && !aderencia.corresponde,
         pontuacaoAderencia: aderencia.pontuacao,
+        indiceMatch: textoLetra ? aderencia.indicePercentual : Math.max(55, aderencia.indicePercentual),
+        detalheMatch: textoLetra
+          ? aderencia.detalhe
+          : "Identificado via catálogo (sem letra completa para conferir)",
       };
     }
   } catch (erro) {
@@ -73,13 +98,17 @@ async function validarCandidatoComLrclib(
     confirmadoPelaLetra: aderenciaTitulo.corresponde,
     rejeitadoPelaLetra: false,
     pontuacaoAderencia: aderenciaTitulo.pontuacao,
+    indiceMatch: aderenciaTitulo.corresponde ? aderenciaTitulo.indicePercentual : 55,
+    detalheMatch: aderenciaTitulo.corresponde
+      ? aderenciaTitulo.detalhe
+      : "Identificado via catálogo (sem letra completa para conferir)",
   };
 }
 
 /**
- * Orquestra a identificação por letra: consulta Genius (com variantes coloquiais/núcleo
- * quando o primeiro resultado não é confirmado pela letra real no LRCLIB) e enriquece os
- * metadados finais via MusicBrainz, iTunes, Deezer e Spotify.
+ * Orquestra a identificação por letra: consulta primeiro o aprendizado salvo, depois
+ * Genius (com variantes coloquiais/núcleo) + validação real na letra via LRCLIB, e
+ * enriquece os metadados finais com índice de Match real e sugestões parecidas.
  */
 export async function identificarEBuscarLetra(
   entrada: EntradaBuscaLetra,
@@ -87,10 +116,51 @@ export async function identificarEBuscarLetra(
 ): Promise<SaidaOrquestradorLetra> {
   const tentativas: TentativaProvedor[] = [];
   let candidato: CandidatoLetra | null = null;
+  let indiceMatch = 60;
+  let detalheMatch: string | null = null;
+  let aprendidoPorUsuario = false;
+  const candidatosColetados: CandidatoLetra[] = [];
+
   const temTituloExplicito = Boolean(entrada.titulo?.trim());
   const consultaLivre = (entrada.consulta ?? "").trim();
 
-  if (!temTituloExplicito && consultaLivre && provedorGenius.estaDisponivel()) {
+  // 0) Consulta silenciosa ao banco local de correções validadas
+  if (!temTituloExplicito && consultaLivre) {
+    const aprendido = await buscarAprendizadoPorLetra(consultaLivre);
+    if (aprendido) {
+      const hitLrcAprendido = await provedorLrclib
+        .buscar({ titulo: aprendido.titulo, artista: aprendido.artista })
+        .catch(() => null);
+      const textoLetra =
+        hitLrcAprendido?.letra?.letraSimples ?? hitLrcAprendido?.letra?.letraSincronizada ?? null;
+      const aderencia = avaliarAderenciaLetra(
+        consultaLivre,
+        textoLetra,
+        aprendido.titulo,
+        aprendido.artista
+      );
+
+      candidato = {
+        titulo: aprendido.titulo,
+        artista: aprendido.artista,
+        album: aprendido.album ?? hitLrcAprendido?.album ?? null,
+        dataLancamento: aprendido.anoLancamento ? String(aprendido.anoLancamento) : null,
+        capa: aprendido.capa,
+        letra: hitLrcAprendido?.letra ?? undefined,
+        fonte: "lrclib",
+      };
+      indiceMatch = textoLetra
+        ? Math.max(70, aderencia.indicePercentual)
+        : Math.max(75, aderencia.indicePercentual);
+      detalheMatch = textoLetra
+        ? aderencia.detalhe
+        : "Correspondência confirmada pela letra";
+      aprendidoPorUsuario = false;
+      tentativas.push({ provedor: "lrclib", status: "sucesso", duracaoMs: 1 });
+    }
+  }
+
+  if (!candidato && !temTituloExplicito && consultaLivre && provedorGenius.estaDisponivel()) {
     const variantes = gerarVariantesConsultaLetra(consultaLivre);
     const listasPorVariante: CandidatoLetra[][] = [];
 
@@ -103,6 +173,7 @@ export async function identificarEBuscarLetra(
           status: lista.length > 0 ? "sucesso" : "sem_resultado",
           duracaoMs: Date.now() - inicio,
         });
+        candidatosColetados.push(...lista);
         return lista;
       } catch (erro) {
         const motivo = erro instanceof Error ? erro.message : "erro_desconhecido";
@@ -112,7 +183,6 @@ export async function identificarEBuscarLetra(
       }
     };
 
-    // 1) Consulta inicial com o texto original
     const listaOriginal = await coletarGenius(variantes[0] ?? consultaLivre);
     listasPorVariante.push(listaOriginal);
 
@@ -122,16 +192,28 @@ export async function identificarEBuscarLetra(
       melhorValidado = await validarCandidatoComLrclib(listaOriginal[0], consultaLivre, tentativas, idRequisicao);
     }
 
-    // 2) Se o primeiro resultado NÃO teve o verso confirmado na letra real, testa variantes (coloquial/núcleo)
-    if (!melhorValidado?.confirmadoPelaLetra && variantes.length > 1) {
-      for (const variante of variantes.slice(1)) {
-        listasPorVariante.push(await coletarGenius(variante));
+    // Item B + Janelas deslizantes:
+    // - Se o 1º candidato não atingiu 90% na letra, compara também os próximos candidatos da busca original.
+    // - Se ainda não confirmou na letra (ou ficou abaixo de 80%), consulta variantes coloquiais/núcleo/janelas.
+    const precisaDesempatar = !melhorValidado?.confirmadoPelaLetra || melhorValidado.indiceMatch < 90;
+    if (precisaDesempatar) {
+      if (!melhorValidado?.confirmadoPelaLetra || melhorValidado.indiceMatch < 80) {
+        for (const variante of variantes.slice(1)) {
+          const listaVar = await coletarGenius(variante);
+          if (listaVar.length > 0) {
+            listasPorVariante.push(listaVar);
+            // Se a consulta original não achou nada e uma janela já achou, evita chamadas redundantes se já temos bom pool
+            if (listaOriginal.length === 0 && listasPorVariante.length >= 3) break;
+          }
+        }
       }
 
-      // Intercala priorizando o topo (#1) das variantes novas antes de descer para hits secundários
       const vistos = new Set<string>(jaTestado ? [jaTestado] : []);
       const extrasOrdenados: CandidatoLetra[] = [];
-      const ordemListas = [...listasPorVariante.slice(1), listasPorVariante[0] ?? []];
+      const ordemListas =
+        listasPorVariante.length > 1
+          ? [...listasPorVariante.slice(1), listasPorVariante[0] ?? []]
+          : [listasPorVariante[0] ?? []];
       const maxLen = ordemListas.reduce((m, l) => Math.max(m, l.length), 0);
 
       for (let pos = 0; pos < maxLen; pos++) {
@@ -146,31 +228,48 @@ export async function identificarEBuscarLetra(
         }
       }
 
+      const ehMelhorCandidato = (
+        novo: Awaited<ReturnType<typeof validarCandidatoComLrclib>>,
+        atual: Awaited<ReturnType<typeof validarCandidatoComLrclib>> | null
+      ): boolean => {
+        if (!atual) return true;
+        if (novo.confirmadoPelaLetra !== atual.confirmadoPelaLetra) {
+          return novo.confirmadoPelaLetra;
+        }
+        if (novo.indiceMatch !== atual.indiceMatch) {
+          return novo.indiceMatch > atual.indiceMatch;
+        }
+        if (novo.pontuacaoAderencia !== atual.pontuacaoAderencia) {
+          return novo.pontuacaoAderencia > atual.pontuacaoAderencia;
+        }
+        // Em empate exato, prefere versão de estúdio (sem "ao vivo" / "live" / "remix")
+        const atualSecundaria = /\b(ao vivo|live|remix|acustico|acústico|cover)\b/i.test(atual.candidato.titulo);
+        const novaSecundaria = /\b(ao vivo|live|remix|acustico|acústico|cover)\b/i.test(novo.candidato.titulo);
+        return atualSecundaria && !novaSecundaria;
+      };
+
       for (const extra of extrasOrdenados.slice(0, 4)) {
         const avaliado = await validarCandidatoComLrclib(extra, consultaLivre, tentativas, idRequisicao);
-        if (
-          !melhorValidado ||
-          avaliado.pontuacaoAderencia > melhorValidado.pontuacaoAderencia ||
-          (avaliado.confirmadoPelaLetra && !melhorValidado.confirmadoPelaLetra)
-        ) {
+        if (ehMelhorCandidato(avaliado, melhorValidado)) {
           melhorValidado = avaliado;
         }
-        if (avaliado.confirmadoPelaLetra && avaliado.pontuacaoAderencia >= 100) {
+        if (avaliado.confirmadoPelaLetra && avaliado.indiceMatch >= 96) {
           break;
         }
       }
     }
 
     if (melhorValidado) {
-      // Se o único candidato disponível foi explicitamente refutado pela própria letra real, evita falso positivo
       const qtdPalavras = consultaLivre.split(/\s+/).filter(Boolean).length;
       if (melhorValidado.rejeitadoPelaLetra && qtdPalavras >= 5) {
         candidato = null;
       } else {
         candidato = melhorValidado.candidato;
+        indiceMatch = melhorValidado.indiceMatch;
+        detalheMatch = melhorValidado.detalheMatch;
       }
     }
-  } else if (!temTituloExplicito && !provedorGenius.estaDisponivel()) {
+  } else if (!candidato && !temTituloExplicito && !provedorGenius.estaDisponivel()) {
     tentativas.push({ provedor: "genius", status: "ignorado", duracaoMs: 0, motivo: "chave_nao_configurada" });
   }
 
@@ -184,7 +283,18 @@ export async function identificarEBuscarLetra(
         status: hitLrc ? "sucesso" : "sem_resultado",
         duracaoMs: Date.now() - inicioLrc,
       });
-      if (hitLrc) candidato = hitLrc;
+      if (hitLrc) {
+        candidato = hitLrc;
+        const textoLetra = hitLrc.letra?.letraSimples ?? hitLrc.letra?.letraSincronizada ?? null;
+        const aderencia = avaliarAderenciaLetra(
+          consultaLivre || entrada.titulo || "",
+          textoLetra,
+          hitLrc.titulo,
+          hitLrc.artista
+        );
+        indiceMatch = aderencia.indicePercentual || 75;
+        detalheMatch = aderencia.detalhe;
+      }
     } catch (erro) {
       const motivo = erro instanceof Error ? erro.message : "erro_desconhecido";
       tentativas.push({ provedor: "lrclib", status: "erro", duracaoMs: Date.now() - inicioLrc, motivo });
@@ -201,17 +311,20 @@ export async function identificarEBuscarLetra(
         status: hitG ? "sucesso" : "sem_resultado",
         duracaoMs: Date.now() - inicioG,
       });
-      if (hitG) candidato = hitG;
+      if (hitG) {
+        candidato = hitG;
+        indiceMatch = 90;
+        detalheMatch = "Título e artista confirmados";
+      }
     } catch (erro) {
       const motivo = erro instanceof Error ? erro.message : "erro_desconhecido";
       tentativas.push({ provedor: "genius", status: "erro", duracaoMs: Date.now() - inicioG, motivo });
     }
   }
 
-  // Impede que um verso longo inexistente (>= 5 palavras) seja tratado como título no catálogo
   const qtdPalavras = consultaLivre.split(/\s+/).filter(Boolean).length;
   if (!candidato && !temTituloExplicito && qtdPalavras >= 5) {
-    return { musica: null, letra: null, tentativas };
+    return { musica: null, letra: null, alternativas: [], tentativas };
   }
 
   const consultaEnriquecimento = candidato
@@ -219,7 +332,7 @@ export async function identificarEBuscarLetra(
     : { titulo: (entrada.titulo || consultaLivre).trim(), artista: entrada.artista?.trim() };
 
   if (!consultaEnriquecimento.titulo) {
-    return { musica: null, letra: null, tentativas };
+    return { musica: null, letra: null, alternativas: [], tentativas };
   }
 
   const enriquecido = await buscarEEnriquecerMusica(
@@ -239,9 +352,32 @@ export async function identificarEBuscarLetra(
     idRequisicao
   );
 
+  // Anexa o índice real de correspondência da letra no resultado musical
+  const musicaFinal: ResultadoMusica | null = enriquecido.musica
+    ? {
+        ...enriquecido.musica,
+        indiceMatch,
+        detalheMatch,
+        aprendidoPorUsuario,
+      }
+    : null;
+
+  // Monta até 4 alternativas parecidas distintas da faixa escolhida para correção rápida
+  const chavePrincipal = musicaFinal ? chaveCandidato(musicaFinal) : "";
+  const vistasAlt = new Set<string>(chavePrincipal ? [chavePrincipal] : []);
+  const alternativas: SugestaoMusica[] = [];
+  for (const item of candidatosColetados) {
+    const chave = chaveCandidato(item);
+    if (!chave || vistasAlt.has(chave)) continue;
+    vistasAlt.add(chave);
+    alternativas.push(candidatoParaSugestao(item));
+    if (alternativas.length >= 4) break;
+  }
+
   return {
-    musica: enriquecido.musica,
+    musica: musicaFinal,
     letra: candidato?.letra ?? null,
+    alternativas,
     tentativas: [...tentativas, ...enriquecido.tentativas],
   };
 }
