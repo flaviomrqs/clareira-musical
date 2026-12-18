@@ -131,6 +131,9 @@ export function CartaoResultado({
     };
   }, []);
 
+  const rotuloOuvirFaixa = musica.provedorOuvir?.includes("Apple") ? "APPLE MUSIC" : "OUVIR FAIXA";
+  const mensagemErroPrevia = `Não foi possível reproduzir a prévia neste navegador. Use 'SPOTIFY', '${rotuloOuvirFaixa}' ou 'YT MUSIC'.`;
+
   const alternarPrevia = () => {
     if (!musica.urlPrevia) return;
     if (!audioRef.current) {
@@ -153,9 +156,7 @@ export function CartaoResultado({
       audio.onerror = () => {
         setTocandoPrevia(false);
         setCarregandoPrevia(false);
-        setErroPrevia(
-          "Não foi possível reproduzir a prévia neste navegador. Use 'OUVIR NO SPOTIFY' ou 'APPLE MUSIC'."
-        );
+        setErroPrevia(mensagemErroPrevia);
       };
       audioRef.current = audio;
     }
@@ -178,9 +179,7 @@ export function CartaoResultado({
         .catch(() => {
           setTocandoPrevia(false);
           setCarregandoPrevia(false);
-          setErroPrevia(
-            "Não foi possível reproduzir a prévia neste navegador. Use 'OUVIR NO SPOTIFY' ou 'APPLE MUSIC'."
-          );
+          setErroPrevia(mensagemErroPrevia);
         });
     }
   };

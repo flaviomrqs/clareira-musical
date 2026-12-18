@@ -64,7 +64,7 @@ A ideia é direta: você lembra só de um pedacinho de uma música e quer redesc
 
 <div align="center">
 
-![Arquitetura do Sistema — Clareira Musical v1.1](./public/images/arquitetura-clareira-musical.jpg)
+![Arquitetura do Sistema — Clareira Musical v1.1](./public/images/arquitetura-clareira-musical.png)
 
 </div>
 
